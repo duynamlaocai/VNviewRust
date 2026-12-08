@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_breadcrumb/flutter_breadcrumb.dart';
 import 'package:flutter_hbb/models/file_model.dart';
-import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:toggle_switch/toggle_switch.dart';
 
 import '../../common.dart';
@@ -21,18 +21,14 @@ class FileManagerPage extends StatefulWidget {
       this.password,
       this.isSharedPassword,
       this.forceRelay,
-      this.connToken,
-      this.customFfi,
-      this.popOnClose = false})
+      this.useExistingSession = false})
       : super(key: key);
   final String id;
   final String loginMethod;
   final String? password;
   final bool? isSharedPassword;
   final bool? forceRelay;
-  final String? connToken;
-  final FFI? customFfi;
-  final bool popOnClose;
+  final bool useExistingSession;
 
   @override
   State<StatefulWidget> createState() => _FileManagerPageState();
@@ -74,8 +70,7 @@ extension SelectModeExt on Rx<SelectMode> {
 }
 
 class _FileManagerPageState extends State<FileManagerPage> {
-  FFI get _ffi => widget.customFfi ?? gFFI;
-  late final model = _ffi.fileModel;
+  final model = gFFI.fileModel;
   final selectMode = SelectMode.none.obs;
 
   var showLocal = true;
@@ -87,11 +82,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
   final _uniqueKey = UniqueKey();
 
   Future<T> _runAndroidDocumentPicker<T>(Future<T> Function() action) async {
-    _ffi.ffiModel.beginAndroidDocumentPicker();
+    gFFI.ffiModel.beginAndroidDocumentPicker();
     try {
       return await action();
     } finally {
-      _ffi.ffiModel.endAndroidDocumentPicker();
+      gFFI.ffiModel.endAndroidDocumentPicker();
     }
   }
 
@@ -281,35 +276,64 @@ class _FileManagerPageState extends State<FileManagerPage> {
     }
   }
 
+  Future<void> _pickAlbumImages() async {
+    try {
+      final images = await ImagePicker().pickMultiImage();
+      if (images.isEmpty) return;
+      final targetDir = currentDir.path;
+      if (targetDir.isEmpty) return;
+      var copied = 0;
+      for (final img in images) {
+        final file = File(img.path);
+        if (!await file.exists()) continue;
+        final name = img.name.isNotEmpty ? img.name : img.path.split('/').last;
+        final dest = PathUtil.join(targetDir, name, currentOptions.isWindows);
+        await file.copy(dest);
+        copied++;
+      }
+      if (copied > 0) {
+        showToast('${translate('Successful')}: $copied');
+        await currentFileController.refresh();
+      }
+    } catch (e) {
+      debugPrint('Failed to pick album images: $e');
+      showToast(translate('Failed'));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _ffi.start(widget.id,
-        isFileTransfer: true,
-        loginMethod: widget.loginMethod,
-        password: widget.password,
-        isSharedPassword: widget.isSharedPassword,
-        connToken: widget.connToken,
-        forceRelay: widget.forceRelay);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _ffi.dialogManager
-          .showLoading(translate('Connecting...'), onCancel: () {
-        if (widget.popOnClose) {
-          Navigator.of(context).pop();
-        } else {
-          closeConnection();
+    if (widget.useExistingSession) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await model.onReady();
+        if (model.remoteController.directory.value.entries.isEmpty) {
+          await model.remoteController.openDirectory('');
         }
       });
-    });
-    _ffi.ffiModel.updateEventListener(_ffi.sessionId, widget.id);
+    } else {
+      gFFI.start(widget.id,
+          isFileTransfer: true,
+          loginMethod: widget.loginMethod,
+          password: widget.password,
+          isSharedPassword: widget.isSharedPassword,
+          forceRelay: widget.forceRelay);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        gFFI.dialogManager
+            .showLoading(translate('Connecting...'), onCancel: closeConnection);
+      });
+      gFFI.ffiModel.updateEventListener(gFFI.sessionId, widget.id);
+    }
     WakelockManager.enable(_uniqueKey);
   }
 
   @override
   void dispose() {
     model.close().whenComplete(() {
-      _ffi.close();
-      _ffi.dialogManager.dismissAll();
+      if (!widget.useExistingSession) {
+        gFFI.close();
+        gFFI.dialogManager.dismissAll();
+      }
       WakelockManager.disable(_uniqueKey);
     });
     model.jobController.clear();
@@ -334,10 +358,10 @@ class _FileManagerPageState extends State<FileManagerPage> {
             IconButton(
                 icon: Icon(Icons.close),
                 onPressed: () {
-                  if (widget.popOnClose) {
+                  if (widget.useExistingSession) {
                     Navigator.of(context).pop();
                   } else {
-                    clientClose(_ffi.sessionId, _ffi);
+                    clientClose(gFFI.sessionId, gFFI);
                   }
                 }),
           ]),
@@ -372,13 +396,35 @@ class _FileManagerPageState extends State<FileManagerPage> {
                   return [
                     if (isAndroid && showLocal) ...[
                       PopupMenuItem(
+                        value: 'internal_storage',
+                        child: Row(
+                          children: [
+                            Icon(Icons.sd_storage_outlined,
+                                color: Theme.of(context).iconTheme.color),
+                            SizedBox(width: 5),
+                            Text('Bộ nhớ trong'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'pick_album',
+                        child: Row(
+                          children: [
+                            Icon(Icons.photo_library_outlined,
+                                color: Theme.of(context).iconTheme.color),
+                            SizedBox(width: 5),
+                            Text('Chọn ảnh từ Album'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
                         value: 'workspace',
                         child: Row(
                           children: [
                             Icon(Icons.storage_outlined,
                                 color: Theme.of(context).iconTheme.color),
                             SizedBox(width: 5),
-                            Text(translate('RustDesk storage')),
+                            Text('VNView storage'),
                           ],
                         ),
                       ),
@@ -487,7 +533,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
                   ];
                 },
                 onSelected: (v) {
-                  if (v == 'workspace' || v == 'choose_folder') {
+                  if (v == 'internal_storage') {
+                    model.localController.openDirectory('/storage/emulated/0');
+                  } else if (v == 'pick_album') {
+                    _pickAlbumImages();
+                  } else if (v == 'workspace' || v == 'choose_folder') {
                     _changeLocalStorage(workspace: v == 'workspace');
                   } else if (v == "refresh") {
                     currentFileController.refresh();
@@ -505,7 +555,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                   } else if (v == "folder") {
                     final name = TextEditingController();
                     String? errorText;
-                    _ffi.dialogManager.show((setState, close, context) {
+                    gFFI.dialogManager.show((setState, close, context) {
                       name.addListener(() {
                         if (errorText != null) {
                           setState(() {

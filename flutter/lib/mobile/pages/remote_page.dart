@@ -5,10 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
 import 'package:flutter_hbb/mobile/widgets/remote_control_panel.dart';
+import 'package:flutter_hbb/mobile/widgets/virtual_mouse_pad.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_svg/svg.dart';
@@ -91,7 +91,7 @@ class RemotePage extends StatefulWidget {
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _timer;
   bool _showBar = !isWebDesktop;
-  bool _showControlPanel = true;
+  bool _showControlPanel = false;
   bool _showVirtualMouse = true;
   bool _showGestureHelp = false;
   String _value = '';
@@ -730,7 +730,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         }),
         if (showCursorPaint) CursorPaint(widget.id),
         if (_showVirtualMouse)
-          FloatingMouse(
+          VirtualMousePad(
             ffi: gFFI,
           ),
         Obx(() {

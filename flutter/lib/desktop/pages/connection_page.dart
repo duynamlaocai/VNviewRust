@@ -189,7 +189,9 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key}) : super(key: key);
+  const ConnectionPage({Key? key, this.localCard}) : super(key: key);
+
+  final Widget? localCard;
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -301,9 +303,65 @@ class _ConnectionPageState extends State<ConnectionPage>
     }
   }
 
+  final RxBool _hideRemotePassword = true.obs;
+  final TextEditingController _remotePasswordController =
+      TextEditingController();
+
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pageBg = isDark
+        ? Theme.of(context).scaffoldBackgroundColor
+        : const Color(0xFFF3F6FA);
+
+    if (widget.localCard != null) {
+      return Container(
+        color: pageBg,
+        child: Column(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                child: Column(
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: widget.localCard!),
+                        const SizedBox(width: 14),
+                        Expanded(child: _buildRemoteCard(context)),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Theme.of(context).cardColor
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white12
+                                : const Color(0xFFE5E7EB),
+                          ),
+                        ),
+                        child: PeerTabPage(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (!isOutgoingOnly) const Divider(height: 1),
+            if (!isOutgoingOnly) OnlineStatusWidget()
+          ],
+        ),
+      );
+    }
+
     return Column(
       children: [
         Expanded(
@@ -322,6 +380,222 @@ class _ConnectionPageState extends State<ConnectionPage>
         if (!isOutgoingOnly) const Divider(height: 1),
         if (!isOutgoingOnly) OnlineStatusWidget()
       ],
+    );
+  }
+
+  Widget _buildRemoteCard(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? Theme.of(context).cardColor : Colors.white;
+    final boxBg = isDark ? Colors.white10 : const Color(0xFFE5EAF0);
+    final titleColor = isDark ? Colors.white : const Color(0xFF111827);
+    final subColor = isDark ? Colors.white70 : const Color(0xFF6B7280);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? Colors.white12 : const Color(0xFFE5E7EB),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Màn hình từ xa',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              color: titleColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Nhập ID thiết bị để bắt đầu phiên từ xa',
+            style: TextStyle(fontSize: 12.5, color: subColor),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'ID đối tác',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: subColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 44,
+            decoration: BoxDecoration(
+              color: boxBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: RawAutocomplete<Peer>(
+              optionsBuilder: (TextEditingValue textEditingValue) {
+                if (textEditingValue.text == '') {
+                  _autocompleteOpts = const Iterable<Peer>.empty();
+                } else if (_allPeersLoader.peers.isEmpty &&
+                    !_allPeersLoader.isPeersLoaded) {
+                  _autocompleteOpts = [
+                    Peer(
+                      id: '',
+                      username: '',
+                      hostname: '',
+                      alias: '',
+                      platform: '',
+                      tags: [],
+                      hash: '',
+                      password: '',
+                      forceAlwaysRelay: false,
+                      rdpPort: '',
+                      rdpUsername: '',
+                      loginName: '',
+                      device_group_name: '',
+                      note: '',
+                    )
+                  ];
+                } else {
+                  String textToFind = textEditingValue.text.toLowerCase();
+                  _autocompleteOpts = _allPeersLoader.peers
+                      .where((peer) =>
+                          peer.id.toLowerCase().contains(textToFind) ||
+                          peer.username.toLowerCase().contains(textToFind) ||
+                          peer.hostname.toLowerCase().contains(textToFind) ||
+                          peer.alias.toLowerCase().contains(textToFind))
+                      .toList();
+                  _allPeersLoader.queryOnlines(_autocompleteOpts);
+                }
+                return _autocompleteOpts;
+              },
+              focusNode: _idFocusNode,
+              textEditingController: _idEditingController,
+              fieldViewBuilder: (context, fieldCtrl, fieldFocus, _) {
+                updateTextAndPreserveSelection(fieldCtrl, _idController.text);
+                return TextField(
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  focusNode: fieldFocus,
+                  controller: fieldCtrl,
+                  inputFormatters: [IDTextInputFormatter()],
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: titleColor,
+                  ),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    hintText: 'Nhập ID thiết bị 9 chữ số',
+                    hintStyle: TextStyle(fontSize: 14, color: subColor),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
+                  ),
+                  onChanged: (v) => _idController.id = v,
+                  onSubmitted: (_) => onConnect(),
+                ).workaroundFreezeLinuxMint();
+              },
+              onSelected: (option) {
+                setState(() {
+                  _idController.id = option.id;
+                  FocusScope.of(context).unfocus();
+                });
+              },
+              optionsViewBuilder: (context, onSelected, options) =>
+                  const SizedBox.shrink(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Mật khẩu',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: subColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: boxBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Obx(() => TextField(
+                        controller: _remotePasswordController,
+                        obscureText: _hideRemotePassword.value,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: titleColor,
+                        ),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          hintText: '••••••',
+                          hintStyle: TextStyle(fontSize: 14, color: subColor),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 12),
+                        ),
+                        onSubmitted: (_) => _connectWithOptionalPassword(),
+                      ).workaroundFreezeLinuxMint()),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Obx(() => InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _hideRemotePassword.value =
+                        !_hideRemotePassword.value,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        _hideRemotePassword.value
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 20,
+                        color: subColor,
+                      ),
+                    ),
+                  )),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 44,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF2563EB),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: _connectWithOptionalPassword,
+                  child: const Text(
+                    'Kết nối',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _connectWithOptionalPassword() {
+    final id = _idController.id;
+    final pw = _remotePasswordController.text;
+    connect(
+      context,
+      id,
+      password: pw.isNotEmpty ? pw : null,
     );
   }
 

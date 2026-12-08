@@ -60,21 +60,11 @@ class _RemoteControlPanelState extends State<RemoteControlPanel> {
   }
 
   void _openFileTransfer() {
-    final connToken = bind.sessionGetConnToken(sessionId: _sessionId);
-    final loginMethod = bind.sessionGetCommonSync(
-          sessionId: _sessionId,
-          key: 'login_method',
-          param: '',
-        ) ??
-        '';
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => FileManagerPage(
           id: widget.id,
-          loginMethod: loginMethod,
-          connToken: connToken,
-          customFfi: FFI(null),
-          popOnClose: true,
+          useExistingSession: true,
         ),
       ),
     );
