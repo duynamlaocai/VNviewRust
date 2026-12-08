@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
+import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/mobile/pages/file_manager_page.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
@@ -12,6 +14,8 @@ class RemoteControlPanel extends StatefulWidget {
   final String id;
   final FFI ffi;
   final bool visible;
+  final bool showVirtualMouse;
+  final VoidCallback onToggleVirtualMouse;
   final VoidCallback onClose;
   final VoidCallback onToggleVisible;
   final VoidCallback onOpenKeyboard;
@@ -23,6 +27,8 @@ class RemoteControlPanel extends StatefulWidget {
     required this.id,
     required this.ffi,
     required this.visible,
+    required this.showVirtualMouse,
+    required this.onToggleVirtualMouse,
     required this.onClose,
     required this.onToggleVisible,
     required this.onOpenKeyboard,
@@ -55,18 +61,58 @@ class _RemoteControlPanelState extends State<RemoteControlPanel> {
 
   void _openFileTransfer() {
     final connToken = bind.sessionGetConnToken(sessionId: _sessionId);
-    connect(
-      context,
-      widget.id,
-      loginMethod: bind.sessionGetCommonSync(
-            sessionId: _sessionId,
-            key: 'login_method',
-            param: '',
-          ) ??
-          '',
-      isFileTransfer: true,
-      connToken: connToken,
+    final loginMethod = bind.sessionGetCommonSync(
+          sessionId: _sessionId,
+          key: 'login_method',
+          param: '',
+        ) ??
+        '';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FileManagerPage(
+          id: widget.id,
+          loginMethod: loginMethod,
+          connToken: connToken,
+          customFfi: FFI(null),
+          popOnClose: true,
+        ),
+      ),
     );
+  }
+
+  Future<void> _togglePrivacyMode() async {
+    final pi = widget.ffi.ffiModel.pi;
+    final perms = widget.ffi.ffiModel.permissions;
+    final privacyModeState = PrivacyModeState.find(widget.id);
+    if (widget.ffi.ffiModel.viewOnly ||
+        (perms['privacy_mode'] == false && privacyModeState.isEmpty)) {
+      showToast(translate('No permission'));
+      return;
+    }
+    final privacyModeImpls =
+        pi.platformAdditions[kPlatformAdditionsSupportedPrivacyModeImpl]
+            as List<dynamic>?;
+    if (privacyModeImpls != null && privacyModeImpls.isNotEmpty) {
+      final implKey = (privacyModeImpls[0] as List<dynamic>)[0] as String;
+      if (privacyModeState.isEmpty &&
+          !allowDisplaySwitchInPrivacyMode(pi, implKey) &&
+          (pi.currentDisplay != 0 ||
+              bind.sessionIsMultiUiSession(sessionId: _sessionId))) {
+        showToast(translate('Please switch to Display 1 first'));
+        return;
+      }
+      await bind.sessionTogglePrivacyMode(
+        sessionId: _sessionId,
+        implKey: implKey,
+        on: privacyModeState.isEmpty,
+      );
+    } else {
+      await bind.sessionToggleOption(
+        sessionId: _sessionId,
+        value: 'privacy-mode',
+      );
+    }
+    _refresh();
   }
 
   @override
@@ -74,8 +120,6 @@ class _RemoteControlPanelState extends State<RemoteControlPanel> {
     final pi = widget.ffi.ffiModel.pi;
     final perms = widget.ffi.ffiModel.permissions;
     final touchMode = widget.ffi.ffiModel.touchMode;
-    final showRemoteCursor = bind.sessionGetToggleOptionSync(
-        sessionId: _sessionId, arg: 'show-remote-cursor');
     final audioDisabled = bind.sessionGetToggleOptionSync(
         sessionId: _sessionId, arg: 'disable-audio');
     final qualityMonitorOn = bind.sessionGetToggleOptionSync(
@@ -183,14 +227,12 @@ class _RemoteControlPanelState extends State<RemoteControlPanel> {
                       ),
                       _ControlTileData(
                         icon: Icons.mouse_outlined,
-                        label: showRemoteCursor ? 'Ẩn chuột' : 'Hiện chuột',
-                        active: !showRemoteCursor,
-                        onTap: () async {
-                          await bind.sessionToggleOption(
-                            sessionId: _sessionId,
-                            value: 'show-remote-cursor',
-                          );
-                          _refresh();
+                        label: widget.showVirtualMouse
+                            ? 'Ẩn chuột'
+                            : 'Hiện chuột',
+                        active: widget.showVirtualMouse,
+                        onTap: () {
+                          widget.onToggleVirtualMouse();
                         },
                       ),
                       _ControlTileData(
@@ -274,13 +316,7 @@ class _RemoteControlPanelState extends State<RemoteControlPanel> {
                             ? 'Bật màn hình riêng tư'
                             : 'Đã tắt màn hình riêng tư',
                         active: privacyOn,
-                        onTap: () async {
-                          await bind.sessionToggleOption(
-                            sessionId: _sessionId,
-                            value: 'privacy-mode',
-                          );
-                          _refresh();
-                        },
+                        onTap: _togglePrivacyMode,
                       ),
                       _ControlTileData(
                         icon: Icons.power_settings_new,

@@ -92,6 +92,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _timer;
   bool _showBar = !isWebDesktop;
   bool _showControlPanel = true;
+  bool _showVirtualMouse = true;
   bool _showGestureHelp = false;
   String _value = '';
   Orientation? _currentOrientation;
@@ -728,7 +729,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showGestureHelp: _showGestureHelp);
         }),
         if (showCursorPaint) CursorPaint(widget.id),
-        if (gFFI.ffiModel.touchMode)
+        if (_showVirtualMouse)
           FloatingMouse(
             ffi: gFFI,
           ),
@@ -745,6 +746,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             id: widget.id,
             ffi: gFFI,
             visible: _showControlPanel,
+            showVirtualMouse: _showVirtualMouse,
+            onToggleVirtualMouse: () =>
+                setState(() => _showVirtualMouse = !_showVirtualMouse),
             onClose: () => setState(() => _showControlPanel = false),
             onToggleVisible: () =>
                 setState(() => _showControlPanel = !_showControlPanel),

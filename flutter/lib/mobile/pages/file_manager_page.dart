@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_breadcrumb/flutter_breadcrumb.dart';
 import 'package:flutter_hbb/models/file_model.dart';
+import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
 import 'package:toggle_switch/toggle_switch.dart';
 
@@ -19,13 +20,19 @@ class FileManagerPage extends StatefulWidget {
       this.loginMethod = '',
       this.password,
       this.isSharedPassword,
-      this.forceRelay})
+      this.forceRelay,
+      this.connToken,
+      this.customFfi,
+      this.popOnClose = false})
       : super(key: key);
   final String id;
   final String loginMethod;
   final String? password;
   final bool? isSharedPassword;
   final bool? forceRelay;
+  final String? connToken;
+  final FFI? customFfi;
+  final bool popOnClose;
 
   @override
   State<StatefulWidget> createState() => _FileManagerPageState();
@@ -67,7 +74,8 @@ extension SelectModeExt on Rx<SelectMode> {
 }
 
 class _FileManagerPageState extends State<FileManagerPage> {
-  final model = gFFI.fileModel;
+  FFI get _ffi => widget.customFfi ?? gFFI;
+  late final model = _ffi.fileModel;
   final selectMode = SelectMode.none.obs;
 
   var showLocal = true;
@@ -79,11 +87,11 @@ class _FileManagerPageState extends State<FileManagerPage> {
   final _uniqueKey = UniqueKey();
 
   Future<T> _runAndroidDocumentPicker<T>(Future<T> Function() action) async {
-    gFFI.ffiModel.beginAndroidDocumentPicker();
+    _ffi.ffiModel.beginAndroidDocumentPicker();
     try {
       return await action();
     } finally {
-      gFFI.ffiModel.endAndroidDocumentPicker();
+      _ffi.ffiModel.endAndroidDocumentPicker();
     }
   }
 
@@ -276,25 +284,32 @@ class _FileManagerPageState extends State<FileManagerPage> {
   @override
   void initState() {
     super.initState();
-    gFFI.start(widget.id,
+    _ffi.start(widget.id,
         isFileTransfer: true,
         loginMethod: widget.loginMethod,
         password: widget.password,
         isSharedPassword: widget.isSharedPassword,
+        connToken: widget.connToken,
         forceRelay: widget.forceRelay);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      gFFI.dialogManager
-          .showLoading(translate('Connecting...'), onCancel: closeConnection);
+      _ffi.dialogManager
+          .showLoading(translate('Connecting...'), onCancel: () {
+        if (widget.popOnClose) {
+          Navigator.of(context).pop();
+        } else {
+          closeConnection();
+        }
+      });
     });
-    gFFI.ffiModel.updateEventListener(gFFI.sessionId, widget.id);
+    _ffi.ffiModel.updateEventListener(_ffi.sessionId, widget.id);
     WakelockManager.enable(_uniqueKey);
   }
 
   @override
   void dispose() {
     model.close().whenComplete(() {
-      gFFI.close();
-      gFFI.dialogManager.dismissAll();
+      _ffi.close();
+      _ffi.dialogManager.dismissAll();
       WakelockManager.disable(_uniqueKey);
     });
     model.jobController.clear();
@@ -318,7 +333,13 @@ class _FileManagerPageState extends State<FileManagerPage> {
           leading: Row(children: [
             IconButton(
                 icon: Icon(Icons.close),
-                onPressed: () => clientClose(gFFI.sessionId, gFFI)),
+                onPressed: () {
+                  if (widget.popOnClose) {
+                    Navigator.of(context).pop();
+                  } else {
+                    clientClose(_ffi.sessionId, _ffi);
+                  }
+                }),
           ]),
           centerTitle: true,
           title: ToggleSwitch(
@@ -484,7 +505,7 @@ class _FileManagerPageState extends State<FileManagerPage> {
                   } else if (v == "folder") {
                     final name = TextEditingController();
                     String? errorText;
-                    gFFI.dialogManager.show((setState, close, context) {
+                    _ffi.dialogManager.show((setState, close, context) {
                       name.addListener(() {
                         if (errorText != null) {
                           setState(() {
