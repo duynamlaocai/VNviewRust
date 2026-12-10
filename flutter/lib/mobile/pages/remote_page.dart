@@ -7,6 +7,7 @@ import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
+import 'package:flutter_hbb/mobile/widgets/pc_virtual_keyboard.dart';
 import 'package:flutter_hbb/mobile/widgets/remote_control_panel.dart';
 import 'package:flutter_hbb/mobile/widgets/virtual_mouse_pad.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
@@ -106,6 +107,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _physicalFocusNode = FocusNode();
   var _showEdit = false; // use soft keyboard
+  var _showPcKeyboard = false;
 
   Worker? _waylandKeyboardGateWorker;
   bool _waylandKeyboardGateInitialized = false;
@@ -466,22 +468,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   void _openKeyboardUnlocked() {
     inputModel.keyboardInputAllowed = true;
-    gFFI.invokeMethod("enable_soft_keyboard", true);
-    // destroy first, so that our _value trick can work
-    _value = initText;
-    _textController.text = _value;
-    setState(() => _showEdit = false);
     _timer?.cancel();
-    _timer = Timer(kMobileDelaySoftKeyboard, () {
-      // show now, and sleep a while to requestFocus to
-      // make sure edit ready, so that keyboard won't show/hide/show/hide happen
-      setState(() => _showEdit = true);
-      _timer?.cancel();
-      _timer = Timer(kMobileDelaySoftKeyboardFocus, () {
-        SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
-            overlays: SystemUiOverlay.values);
-        _mobileFocusNode.requestFocus();
-      });
+    _mobileFocusNode.unfocus();
+    setState(() {
+      _showEdit = false;
+      _showPcKeyboard = !_showPcKeyboard;
     });
   }
 
@@ -739,6 +730,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           if (gFFI.ffiModel.pi.isSet.isFalse ||
               gFFI.ffiModel.pi.displays.isEmpty ||
               keyboardIsVisible ||
+              _showPcKeyboard ||
               _showGestureHelp) {
             return const Offstage();
           }
@@ -760,6 +752,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             onDisconnect: () => clientClose(sessionId, gFFI),
           );
         }),
+        if (_showPcKeyboard)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: PcVirtualKeyboard(
+              ffi: gFFI,
+              onClose: () => setState(() => _showPcKeyboard = false),
+            ),
+          ),
       ]);
 
   Widget getBodyForMobile() {

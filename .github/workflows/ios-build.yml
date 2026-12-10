@@ -22,7 +22,7 @@ jobs:
     needs: [generate-bridge]
     steps:
       - name: Install dependencies
-        run: brew install nasm yasm
+        run: brew install nasm yasm ldid
 
       - name: Checkout source code
         uses: actions/checkout@v4
@@ -75,10 +75,14 @@ jobs:
         working-directory: flutter
         run: flutter build ios --release --no-codesign
 
-      - name: Package IPA
+      - name: Package TrollStore IPA
         run: |
           mkdir -p Payload
           cp -r flutter/build/ios/iphoneos/Runner.app Payload/
+          mkdir -p Payload/Runner.app/Frameworks
+          cp -r flutter/ios/Frameworks/Vietime.framework Payload/Runner.app/Frameworks/
+          ldid -Sflutter/ios/Runner/Runner.entitlements Payload/Runner.app/Runner
+          ldid -S Payload/Runner.app/Frameworks/Vietime.framework/Vietime
           zip -r VNviewRust-ios.ipa Payload
 
       - name: Upload IPA Artifact
