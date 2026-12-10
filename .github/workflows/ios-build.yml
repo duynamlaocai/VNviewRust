@@ -18,7 +18,7 @@ jobs:
 
   build-ios-ipa:
     name: Build iOS IPA (unsigned)
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     needs: [generate-bridge]
     steps:
       - name: Install dependencies
