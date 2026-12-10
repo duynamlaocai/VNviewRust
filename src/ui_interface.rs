@@ -965,7 +965,7 @@ pub fn get_langs() -> String {
         .filter(|a| !hide_cjk || !crate::lang::is_cjk_lang(a.0))
         .map(|a| (a.0, format!("{} ({})", a.1, a.0)))
         .collect();
-    x.sort_by(|a, b| a.0.cmp(b.0));
+    x.sort_by(|a, b| (a.0 != "vi").cmp(&(b.0 != "vi")).then_with(|| a.0.cmp(b.0)));
     json!(x).to_string()
 }
 
@@ -994,7 +994,7 @@ fn validate_windows_service_video_save_directory(value: &str) -> Option<&str> {
 
 #[inline]
 pub fn video_save_directory(root: bool) -> String {
-    let appname = crate::get_app_name();
+    let appname = "VNView".to_owned();
     // ui process can show it correctly Once vidoe process created it.
     let try_create = |path: &std::path::Path| {
         if !path.exists() {

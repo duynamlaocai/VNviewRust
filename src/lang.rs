@@ -203,11 +203,13 @@ pub fn translate(name: String) -> String {
 }
 
 pub fn translate_locale(name: String, locale: &str) -> String {
-    let lang = resolve_lang(
-        &hbb_common::config::LocalConfig::get_option("lang"),
-        locale,
-        cjk_ui_unavailable(),
-    );
+    let saved_lang = hbb_common::config::LocalConfig::get_option("lang");
+    let saved_lang = if saved_lang.is_empty() || saved_lang == "default" {
+        "vi"
+    } else {
+        &saved_lang
+    };
+    let lang = resolve_lang(saved_lang, locale, cjk_ui_unavailable());
     let m = match lang.as_str() {
         "fr" => fr::T.deref(),
         "zh-cn" => cn::T.deref(),

@@ -1373,8 +1373,13 @@ pub fn get_local_option(key: &str) -> String {
             }
         }
     }
-    if key == "lang" && (v == "pt" || v == "br") {
-        return "pt-br".to_owned();
+    if key == "lang" {
+        if v.is_empty() || v == "default" {
+            return "vi".to_owned();
+        }
+        if v == "pt" || v == "br" {
+            return "pt-br".to_owned();
+        }
     }
     v
 }
